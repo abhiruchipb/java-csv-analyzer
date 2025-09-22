@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>CSV Analyzer</title>
+        <link rel="stylesheet"
+            th:href="@{https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css}">
+
+        <!-- Use th:src for scripts. -->
+        <script th:src="@{https://cdn.jsdelivr.net/npm/chart.js}"></script>
+        <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f7f7f8;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            color: #202123;
+        }
+        .sidebar {
+            width: 250px;
+            background-color: #fff;
+            border-right: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .sidebar-header {
+            margin-bottom: 20px;
+        }
+        .conversations {
+            flex-grow: 1;
+            overflow-y: auto;
+        }
+        .conversation-item {
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            background-color: #f0f0f0;
+        }
+        .conversation-item:hover {
+            background-color: #e0e0e0;
+        }
+        .sidebar-footer {
+            margin-top: 20px;
+            text-align: center;
+        }
+        .main-content {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        .file-preview {
+            padding: 10px 20px;
+            background-color: #fff;
+            border-bottom: 1px solid #e0e0e0;
+            display: none;
+        }
+        .chat-container {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+        .message {
+            max-width: 80%;
+            padding: 12px 18px;
+            border-radius: 20px;
+            margin-bottom: 15px;
+            line-height: 1.5;
+        }
+        .user-message {
+            background-color: #e1e1e1;
+            align-self: flex-end;
+        }
+        .bot-message {
+            background-color: #ffffff;
+            border: 1px solid #e5e5e5;
+            align-self: flex-start;
+        }
+        .bot-message.loading::after {
+            content: '...';
+            display: inline-block;
+            animation: ellipsis 1.2s infinite;
+        }
+        @keyframes ellipsis {
+            50% { content: ' ..'; }
+            100% { content: ' ...'; }
+        }
+        .input-area-container {
+            padding: 20px;
+            background-color: #f7f7f8;
+            border-top: 1px solid #e0e0e0;
+        }
+        .input-area {
+            max-width: 800px;
+            margin: auto;
+            background-color: #fff;
+            border: 1px solid #ccc;
+            border-radius: 12px;
+            padding: 15px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        .input-field {
+            width: 100%;
+            border: none;
+            outline: none;
+            font-size: 16px;
+            padding: 5px 0;
+            background: transparent;
+        }
+        .button-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 15px;
+        }
+        .left-buttons, .right-buttons {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .btn {
+            padding: 8px 16px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: background-color 0.2s;
+        }
+        .btn-dark {
+            background-color: #343541;
+            color: white;
+        }
+        .btn-dark:hover { background-color: #4a4b57; }
+        .btn-light {
+            background-color: #f0f0f0;
+            color: #333;
+            border: 1px solid #ddd;
+        }
+        .btn-light.active {
+            background-color: #e0e0e0;
+            border-color: #ccc;
+        }
+        .btn-primary {
+            background-color: #8A2BE2;
+            color: white;
+        }
+        .btn-primary:hover { background-color: #7b25c9; }
+        .btn-cleaning {
+            background-color: #ff6b6b;
+            color: white;
+        }
+        .btn-cleaning:hover { background-color: #ff5252; }
+        .btn-cleaning.active {
+            background-color: #d32f2f;
+            border: #f8d991;
+        }
+        .btn:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        .icon {
+            font-size: 16px;
+            color: #888;
+        }
+        .hidden { display: none; }
+        #file-upload-input { display: none; }
+        .bot-message canvas {
+            max-width: 100%;
+            margin-top: 10px;
+        }
+        .bot-message {
+            background-color: #ffffff;
+            border: 1px solid #e5e5e5;
+            align-self: flex-start;
+            /* Give charts a bit more space */
+            max-width: 600px;
+            width: auto;
+        }
+        .suggestions-container {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 0 20px 20px 20px; /* Add padding below */
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .suggestion-btn {
+            background-color: #f0f0f0;
+            border: 1px solid #ddd;
+            border-radius: 16px;
+            padding: 8px 16px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background-color 0.2s, border-color 0.2s;
+        }
+        .suggestion-btn:hover {
+            background-color: #e0e0e0;
+            border-color: #ccc;
+        }
+    </style>
+    </head>
+    <body>
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h3>Conversations</h3>
+                <button id="new-conversation-btn" class="btn btn-primary"
+                    style="width: 100%; margin-bottom: 10px;">New
+                    Conversation</button>
+            </div>
+            <div class="conversations" id="conversations">
+                <!-- Conversations will be loaded here -->
+            </div>
+            <div class="sidebar-footer">
+                <div>Welcome, <strong id="username"
+                        th:text="${username}">User</strong>!</div>
+                <form th:action="@{/logout}" method="get"
+                    style="margin-top: 10px;">
+                    <button type="submit" class="btn btn-dark">Logout</button>
+                </form>
+            </div>
+        </div>
+        <div class="main-content">
+            <div class="file-preview" id="file-preview">
+                <!-- File preview will be shown here -->
+            </div>
+            <div class="chat-container" id="chat-container">
+                <!-- Chat messages will be loaded here dynamically -->
+            </div>
+
+            <div class="suggestions-container" id="suggestions-container">
+                <!-- Suggestion buttons will be injected here by JS -->
+            </div>
+
+            <div class="input-area-container">
+                <div class="input-area">
+                    <input type="text" id="query-input" class="input-field"
+                        placeholder="Analyze with files, quickly gain insights."
+                        disabled>
+                    <div class="button-bar">
+                        <div class="left-buttons">
+                            <input type="file" id="file-upload-input"
+                                accept=".csv">
+                            <button class="btn btn-dark" id="add-files-btn">
+                                <i class="fa-solid fa-paperclip"></i> Add files
+                            </button>
+                            <i class="fa-solid fa-layer-group icon"></i>
+                            <button class="btn btn-cleaning"
+                                id="cleaning-mode-btn">
+                                <i class="fa-solid fa-broom"></i> Data Cleaning
+                                Mode
+                            </button>
+                        </div>
+                        <div class="right-buttons">
+                            <i class="fa-solid fa-chart-simple icon"></i>
+                            <button class="btn btn-primary" id="start-chat-btn"
+                                disabled>
+                                Start a new chat <i
+                                    class="fa-solid fa-paper-plane"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <script>
+        const addFilesBtn = document.getElementById('add-files-btn');
+        const fileUploadInput = document.getElementById('file-upload-input');
+        const queryInput = document.getElementById('query-input');
+        const startChatBtn = document.getElementById('start-chat-btn');
+        const chatContainer = document.getElementById('chat-container');
+        const suggestionsContainer = document.getElementById('suggestions-container');
+        const cleaningModeBtn = document.getElementById('cleaning-mode-btn');
+        const conversationsDiv = document.getElementById('conversations');
+        const filePreviewDiv = document.getElementById('file-preview');
+        const newConversationBtn = document.getElementById('new-conversation-btn');
+
+        let sessionId = null;
+        let isCleaningMode = false;
+
+        // Load past conversations
+        async function loadConversations() {
+            try {
+                const response = await fetch('/api/conversations', { credentials: 'include' });
+                if (response.ok) {
+                    const sessions = await response.json();
+                    conversationsDiv.innerHTML = '';
+                    sessions.forEach(session => {
+                        const item = document.createElement('div');
+                        item.className = 'conversation-item';
+                        item.textContent = `Session ${session}`;
+                        item.onclick = () => loadConversation(session);
+                        conversationsDiv.appendChild(item);
+                    });
+                }
+            } catch (error) {
+                console.error('Error loading conversations:', error);
+            }
+        }
+
+        // Load a specific conversation
+        async function loadConversation(session) {
+            try {
+                const response = await fetch(`/api/conversation/${session}`, { credentials: 'include' });
+                if (response.ok) {
+                    const messages = await response.json();
+                    chatContainer.innerHTML = '';
+                    messages.forEach(msg => {
+                        const messageDiv = document.createElement('div');
+                        messageDiv.classList.add('message', `${msg.role}-message`);
+                        if (msg.contentType === 'chart') {
+                            const canvas = document.createElement('canvas');
+                            canvas.style.width = '100%';
+                            canvas.style.height = '400px';
+                            messageDiv.appendChild(canvas);
+                            try {
+                                const config = JSON.parse(msg.content);
+                                config.options = config.options || {};
+                                config.options.responsive = true;
+                                config.options.maintainAspectRatio = false;
+                                new Chart(canvas, config);
+                            } catch (e) {
+                                console.error('Error rendering chart:', e);
+                                messageDiv.textContent = "Error rendering chart: " + e.message;
+                            }
+                        } else {
+                            messageDiv.textContent = msg.content;
+                        }
+                        chatContainer.appendChild(messageDiv);
+                    });
+                    const systemMessage = messages.find(msg => msg.role === 'system');
+                    if (systemMessage) {
+                        const fileName = systemMessage.content.replace('Uploaded file: ', '');
+                        filePreviewDiv.innerHTML = `<strong>File:</strong> ${fileName}`;
+                    } else {
+                        filePreviewDiv.innerHTML = '';
+                    }
+                    chatContainer.scrollTop = chatContainer.scrollHeight;
+                }
+            } catch (error) {
+                console.error('Error loading conversation:', error);
+            }
+        }
+
+        // Trigger file input when 'Add files' button is clicked
+        addFilesBtn.addEventListener('click', () => fileUploadInput.click());
+
+        fileUploadInput.addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Clear old messages and suggestions
+            chatContainer.innerHTML = '';
+            suggestionsContainer.innerHTML = '';
+
+            addMessage('bot', `Uploading and processing "${file.name}"...`, true);
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'include'
+                });
+
+                if (!response.ok) throw new Error('File upload failed.');
+                
+                const result = await response.json();
+                sessionId = result.sessionId;
+                filePreviewDiv.innerHTML = `<strong>File:</strong> ${file.name}`;
+
+                updateBotMessage(`File processed. You can now ask questions about "${file.name}" or try a suggestion below.`);
+                queryInput.disabled = false;
+                startChatBtn.disabled = false;
+                queryInput.placeholder = 'Ask a question or click a suggestion...';
+                addFilesBtn.textContent = 'Replace file';
+                
+                // Show file preview
+                showFilePreview(file);
+                
+                // NEW: Display suggestions
+                displaySuggestions(result.suggestions);
+                
+            } catch (error) {
+                updateBotMessage(`Error: ${error.message}`);
+                console.error('Upload Error:', error);
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const historicalCanvases = document.querySelectorAll('.bot-message canvas[data-config]');
+            historicalCanvases.forEach(canvas => {
+                try {
+                    const config = JSON.parse(canvas.getAttribute('data-config'));
+                    new Chart(canvas, config);
+                } catch (e) {
+                    console.error("Failed to render historical chart:", e);
+                    canvas.parentElement.innerText = "Error rendering chart.";
+                }
+            });
+            // Scroll to bottom after loading history
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+            loadConversations();
+        });
+
+        const sendQuery = async () => {
+            const query = queryInput.value.trim();
+            if (!query || !sessionId) return;
+
+            suggestionsContainer.innerHTML = '';
+
+            addMessage('user', query);
+            queryInput.value = '';
+            addMessage('bot', isCleaningMode ? 'Cleaning data...' : 'Analyzing...', true);
+
+            try {
+                const response = await fetch('/api/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sessionId: sessionId, query: query, isCleaning: isCleaningMode }),
+                    credentials: 'include'
+                });
+
+                if (!response.ok) throw new Error('Request failed.');
+
+                if (isCleaningMode) {
+                    // Handle file download
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'cleaned_data.csv';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    window.URL.revokeObjectURL(url);
+                    updateBotMessage('Data cleaned successfully. File downloaded.');
+                } else {
+                    const result = await response.json();
+                    
+                    // NEW LOGIC: Check the response type
+                    if (result.type === 'chart') {
+                        renderChart(result.content);
+                    } else {
+                        updateBotMessage(result.content);
+                    }
+                }
+
+            } catch (error) {
+                updateBotMessage(`Error: ${error.message}`);
+                console.error('Query Error:', error);
+            }
+        };
+
+        startChatBtn.addEventListener('click', sendQuery);
+        queryInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                sendQuery();
+            }
+        });
+
+        cleaningModeBtn.addEventListener('click', () => {
+            isCleaningMode = !isCleaningMode;
+            if (isCleaningMode) {
+                cleaningModeBtn.classList.add('active');
+                queryInput.placeholder = 'Enter cleaning instructions (e.g., remove duplicates, fill missing values)...';
+                startChatBtn.innerHTML = 'Clean Data <i class="fa-solid fa-download"></i>';
+            } else {
+                cleaningModeBtn.classList.remove('active');
+                queryInput.placeholder = 'Analyze with files, quickly gain insights.';
+                startChatBtn.innerHTML = 'Start a new chat <i class="fa-solid fa-paper-plane"></i>';
+            }
+        });
+
+        function displaySuggestions(suggestions) {
+            suggestionsContainer.innerHTML = ''; 
+            suggestions.forEach(text => {
+                const btn = document.createElement('button');
+                btn.className = 'suggestion-btn';
+                btn.textContent = text;
+                btn.onclick = () => {
+                    queryInput.value = text;
+                    sendQuery();
+                };
+                suggestionsContainer.appendChild(btn);
+            });
+        }
+
+        function addMessage(sender, text, isLoading = false) {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('message', `${sender}-message`);
+            if (isLoading) {
+                messageDiv.classList.add('loading');
+            }
+            messageDiv.textContent = text;
+            chatContainer.appendChild(messageDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight; 
+        }
+
+        function updateBotMessage(newText) {
+            const loadingMessage = chatContainer.querySelector('.bot-message.loading');
+            if (loadingMessage) {
+                loadingMessage.textContent = newText;
+                loadingMessage.classList.remove('loading');
+            }
+        }
+
+        function renderChart(config) {
+            const loadingMessage = chatContainer.querySelector('.bot-message.loading');
+            if (loadingMessage) {
+                loadingMessage.textContent = ''; 
+                loadingMessage.classList.remove('loading');
+                
+                const canvas = document.createElement('canvas');
+                loadingMessage.appendChild(canvas);
+                
+                try {
+                    new Chart(canvas, config);
+                } catch (e) {
+                    console.error("Chart.js render error:", e);
+                    loadingMessage.textContent = "Sorry, there was an error rendering the chart.";
+                }
+            }
+        }
+
+        function showFilePreview(file) {
+            filePreviewDiv.innerHTML = `<strong>File: ${file.name}</strong> (${(file.size / 1024).toFixed(2)} KB)`;
+            filePreviewDiv.style.display = 'block';
+        }
+
+        // NEW: Handle new conversation button
+        document.getElementById('new-conversation-btn').addEventListener('click', async () => {
+            const confirmNew = confirm("This will clear the current session. Do you want to continue?");
+            if (!confirmNew) return;
+
+            // Clear chat and suggestions
+            chatContainer.innerHTML = '';
+            suggestionsContainer.innerHTML = '';
+            queryInput.value = '';
+            queryInput.disabled = true;
+            startChatBtn.disabled = true;
+            addFilesBtn.textContent = 'Add files';
+
+            // Notify backend
+            try {
+                const response = await fetch('/api/new-conversation', {
+                    method: 'POST',
+                    credentials: 'include'
+                });
+                if (response.ok) {
+                    sessionId = null;
+                    updateBotMessage('New conversation started. You can upload a new file or ask a question.');
+                } else {
+                    updateBotMessage('Error starting new conversation.');
+                }
+            } catch (error) {
+                updateBotMessage(`Error: ${error.message}`);
+                console.error('New Conversation Error:', error);
+            }
+        });
+
+        newConversationBtn.addEventListener('click', () => {
+            sessionId = null;
+            chatContainer.innerHTML = '';
+            filePreviewDiv.innerHTML = '';
+            suggestionsContainer.innerHTML = '';
+            isCleaningMode = false;
+            cleaningModeBtn.classList.remove('active');
+            queryInput.placeholder = 'Analyze with files, quickly gain insights.';
+            startChatBtn.innerHTML = 'Start a new chat <i class="fa-solid fa-paper-plane"></i>';
+        });
+        </script>
+    </body>
+</html>
